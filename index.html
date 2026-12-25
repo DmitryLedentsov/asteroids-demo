@@ -36,7 +36,7 @@ const kinds=[
 const own={name:'V-09',hp:100,speed:13,acc:7.8,turn:2.6,size:1.1,color:'#f5f5f5',shape:[[1.7,0],[-.55,-.85],[-1.15,-.6],[-.85,0],[-1.15,.6],[-.55,.85]]};
 const CAT={player:1,enemy:2,rock:4,shot:8,hostile:16,wall:32};
 const allySpec={...own,name:'ESCORT',hp:70,speed:12,acc:7,turn:2.5,range:48,rate:1.0,color:'#8ec9c5'};
-let W=640,H=360,world,map=maps[0],mapIndex=0,player,entities=[],shots=[],particles=[],rings=[],stars=[],contacts=[],state='menu',score=0,charge=100,clock=0,clearTime=0,shake=0,flash=0,boosting=false,sound=true,audio=null,accumulator=0,last=0;
+let W=640,H=360,world,map=maps[0],mapIndex=0,player,entities=[],shots=[],particles=[],rings=[],stars=[],distant=[],contacts=[],state='menu',score=0,charge=100,clock=0,clearTime=0,shake=0,flash=0,boosting=false,sound=true,audio=null,accumulator=0,last=0;
 let cam={x:0,y:0,lx:0,ly:0,z:1}; let lastHud=-Infinity;
 const keys=new Set();
 function resize(){W=Math.max(280,Math.floor(innerWidth));H=Math.max(170,Math.floor(innerHeight));SCALE=clamp(Math.min(W/240,H/145),2.4,18);canvas.width=W;canvas.height=H;ctx.imageSmoothingEnabled=false;}
@@ -48,7 +48,22 @@ function poly(c,pts,fill,stroke){if(!pts.length)return;c.beginPath();for(let i=0
 function path(c,pts,color,width=1){if(!pts.length)return;c.beginPath();c.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);c.strokeStyle=color;c.lineWidth=width;c.stroke();}
 function circle(c,x,y,r,color,width=1){c.beginPath();c.arc(x,y,Math.max(.25,r),0,TAU);c.strokeStyle=color;c.lineWidth=width;c.stroke();}
 function px(c,x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h)}
-function makeBackground(){const r=seeded(map.seed);stars=[];for(let i=0;i<520;i++){const z=i<340?.025:i<480?.11:.32;stars.push({x:r()*1600,y:r()*1600,z,s:r()>.97?1.5:.65,lum:.15+r()*.45});}}
+// Pure vector scenery; no image assets, cached bitmaps or noise textures.
+const vistas=[
+ {x:.85,y:1.04,r:.69,depth:.065,body:'#101219',light:'#24242b',rim:'#77706c',angle:-2.1,phase:.87,moon:[.67,.17,.075]},
+ {x:.86,y:.17,r:.40,depth:.055,body:'#0b141c',light:'#1b303a',rim:'#66828c',angle:2.35,phase:.56,rings:true,moon:[.30,.72,.066]},
+ {x:.16,y:-.09,r:.57,depth:.047,body:'#180e13',light:'#42252a',rim:'#946359',angle:.94,phase:.83,moon:[.76,.66,.095]},
+ {x:.87,y:.91,r:.76,depth:.035,body:'#11171c',light:'#25353c',rim:'#74848b',angle:-2.2,phase:.79,moon:[.17,.22,.067]}
+];
+function makeBackground(){const r=seeded(map.seed);stars=Array.from({length:9},()=>[]);distant=[];
+ for(let i=0;i<1150;i++){const layer=i<810?0:i<1070?1:2;const s={x:r()*1600,y:r()*1000,z:[.012,.075,.22][layer],s:r()>.982?2:1,lum:Math.floor(r()*3),layer};stars[layer*3+s.lum].push(s);}
+ for(let i=0;i<(mapIndex===0?36:mapIndex===2?24:12);i++){
+  const u=r(),y=(mapIndex===0?.34+u*.48:mapIndex===2?.2+u*.5:.08+u*.75)+(r()-.5)*.22;
+  const radius=.002+r()*.012,pts=[];
+  for(let k=0;k<6;k++){const a=k*TAU/6,rr=.65+r()*.35;pts.push([Math.cos(a)*rr,Math.sin(a)*rr]);}
+  distant.push({x:u,y,r:radius,a:r()*TAU,spin:(r()-.5)*.014,depth:.19+r()*.20,pts});
+ }
+}
 function snapshot(e){const p=e.body.getPosition();return{x:p.x,y:p.y,a:e.body.getAngle()}}
 function bodyEntity(kind,x,y,a=0){const isPlayer=kind==='player',friendly=isPlayer||kind==='ally',spec=isPlayer?own:kind==='ally'?allySpec:kinds[kind];const b=world.createDynamicBody({position:V(x,y),angle:a,linearDamping:.035,angularDamping:1.0});const cat=friendly?CAT.player:CAT.enemy;
  b.createFixture(P.Polygon(spec.shape.map(p=>V(p[0]*spec.size,p[1]*spec.size))),{density:1.2,friction:.15,restitution:.35,filterCategoryBits:cat,filterMaskBits:CAT.player|CAT.enemy|CAT.rock|CAT.wall|(friendly?CAT.hostile:CAT.shot)});
@@ -83,7 +98,8 @@ function start(i,playing=true,carry=false){mapIndex=i;map=maps[i];world=P.World(
  if(map.siege)capital=createCapital(cx+35,cy);
  for(let j=0;j<map.allies;j++){const row=Math.floor(j/3),slot=j%3;bodyEntity('ally',px0-9-row*8,cy+(slot-1)*11+(row%2?5:0),0);}
  let n=0,total=map.foes.reduce((a,b)=>a+b,0);for(let k=0;k<3;k++)for(let j=0;j<map.foes[k];j++,n++){const row=Math.floor(n/5),slot=n%5,x=cx+(map.siege?4:48)+row*15+r()*4,y=cy+(slot-2)*14+(row%2?5:0)+(map.siege?(slot<2?-38:38):0);bodyEntity(k,x,y,Math.PI);}
- for(let j=0;j<map.rocks;j++){let rad=j<3&&!map.siege?9+r()*8:1.8+r()*4.6,x,y;const clear=()=>norm(x-px0,y-cy)>18+rad&&!entities.some(e=>{const p=e.body.getPosition();return norm(x-p.x,y-p.y)<rad+(e.r||3)+4;});
+ if(!map.siege){for(const [x,y,rad] of [[cx-70,cy+54,22],[cx+82,cy-65,26]])rock(x,y,rad,r);}
+ for(let j=0;j<map.rocks;j++){let rad=j<3&&!map.siege?8+r()*7:1.8+r()*4.6,x,y;const clear=()=>norm(x-px0,y-cy)>18+rad&&!entities.some(e=>{const p=e.body.getPosition();return norm(x-p.x,y-p.y)<rad+(e.r||3)+4;});
  for(let n=0;n<60;n++){x=10+rad+r()*(map.w-20-2*rad);y=10+rad+r()*(map.h-20-2*rad);if(clear())break;}if(clear())rock(x,y,rad,r);}
  makeBackground();state=playing?'play':'menu';$('overlay').hidden=playing;$('sector').textContent=map.num+' / '+map.name;if(playing)audioStart();hud();
 }
@@ -236,7 +252,46 @@ function camera(dt,alpha){if(player.dead)return;const p=pose(player,alpha),v=pla
 }
 let view={x:0,y:0,s:11};function screen(x,y){return[(x-view.x)*view.s+W/2,(y-view.y)*view.s+H/2]}
 function visible(x,y,r=50){return x>-r&&y>-r&&x<W+r&&y<H+r}
-function drawBackdrop(){ctx.globalAlpha=1;ctx.fillStyle='#020305';ctx.fillRect(0,0,W,H);const mod=(a,b)=>((a%b)+b)%b;for(const s of stars){const x=mod(s.x-cam.x*SCALE*s.z,1600),y=mod(s.y-cam.y*SCALE*s.z,1600);ctx.globalAlpha=s.lum;ctx.fillStyle=s.z>.2?'#b8c2c7':'#828a96';for(let xx=x-1600;xx<W;xx+=1600)for(let yy=y-1600;yy<H;yy+=1600){if(xx>=0&&yy>=0){ctx.fillRect(Math.round(xx),Math.round(yy),s.s,s.s);if(s.s>1){ctx.fillRect(xx-2,yy+.5,5,.5);ctx.fillRect(xx+.5,yy-2,.5,5);}}}}ctx.globalAlpha=1;}
+function drawBackdrop(){
+ ctx.globalAlpha=1;ctx.fillStyle='#030509';ctx.fillRect(0,0,W,H);
+ const mod=(a,b)=>((a%b)+b)%b;
+ const palette=[['#343c49','#566170','#84909f'],['#414c59','#75828f','#a6b0bd'],['#57626c','#9baab7','#c1ccd3']];
+ for(let layer=0;layer<3;layer++)for(let lum=0;lum<3;lum++){
+  ctx.fillStyle=palette[layer][lum];ctx.globalAlpha=layer===0?.66:.82;
+  for(const s of stars[layer*3+lum]){
+   const x=mod(s.x-cam.x*SCALE*s.z,1600),y=mod(s.y-cam.y*SCALE*s.z,1000);
+   for(let xx=x-1600;xx<W;xx+=1600)for(let yy=y-1000;yy<H;yy+=1000)if(xx>=0&&yy>=0){
+    ctx.fillRect(Math.round(xx),Math.round(yy),s.s,s.s);
+    if(s.s===2&&lum===2){ctx.fillRect(Math.round(xx-2),Math.round(yy),6,1);ctx.fillRect(Math.round(xx),Math.round(yy-2),1,6);}
+   }
+  }
+ }ctx.globalAlpha=1;
+ const v=vistas[mapIndex],sz=Math.min(W,H),ox=(cam.x-map.w*.5)*SCALE,oy=(cam.y-map.h*.5)*SCALE;
+ const px0=W*v.x-ox*v.depth,py0=H*v.y-oy*v.depth,rr=sz*v.r;
+ if(v.rings)drawPlanetRings(px0,py0,rr,false);
+ drawWorldDisc(px0,py0,rr,v);
+ if(v.rings)drawPlanetRings(px0,py0,rr,true);
+ const m=v.moon;drawWorldDisc(W*m[0]-ox*.10,H*m[1]-oy*.10,sz*m[2],{body:'#11171d',light:'#26323b',rim:'#63717b',angle:v.angle+.18,phase:.8});
+ for(const d of distant){const x=W*d.x-ox*d.depth,y=H*d.y-oy*d.depth,r=sz*d.r;if(!visible(x,y,r+3))continue;
+  ctx.save();ctx.translate(x,y);ctx.rotate(d.a+clock*d.spin);ctx.lineWidth=.65;poly(ctx,d.pts.map(p=>[p[0]*r,p[1]*r]),null,mapIndex===2?'#44353b':'#35434b');ctx.restore();
+ }
+}
+function drawWorldDisc(x,y,r,v){
+ if(!visible(x,y,r+8))return;
+ ctx.save();ctx.translate(x,y);ctx.rotate(v.angle);
+ ctx.fillStyle=v.body;ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();
+ ctx.fillStyle=v.light;ctx.beginPath();ctx.arc(0,0,r,-Math.PI/2,Math.PI/2,false);ctx.ellipse(0,0,r*v.phase,r,0,Math.PI/2,-Math.PI/2,true);ctx.closePath();ctx.fill();
+ ctx.strokeStyle=v.rim;ctx.globalAlpha=.72;ctx.lineWidth=1.15;ctx.beginPath();ctx.arc(0,0,r,-Math.PI*.48,Math.PI*.48);ctx.stroke();
+ ctx.globalAlpha=.20;ctx.lineWidth=.7;ctx.beginPath();ctx.arc(0,0,r+3,-Math.PI*.40,Math.PI*.40);ctx.stroke();
+ ctx.restore();
+}
+function drawPlanetRings(x,y,r,front){
+ ctx.save();ctx.translate(x,y);ctx.rotate(-.30);ctx.lineWidth=.8;
+ for(const [factor,color] of [[1.38,'#41515b'],[1.47,'#64757b'],[1.53,'#34434c'],[1.70,'#465760'],[1.86,'#303f48'],[1.91,'#293943']]){
+  ctx.strokeStyle=color;ctx.globalAlpha=front?.82:.55;ctx.beginPath();ctx.ellipse(0,0,r*factor,r*factor*.28,0,front?0:Math.PI,front?Math.PI:TAU);ctx.stroke();
+ }ctx.restore();
+}
+
 function drawCapital(e,p,x,y){const s=view.s,base='#877d77',edge=e.hit>0?'#e7d4be':'#c6ada0';ctx.save();ctx.translate(x,y);ctx.rotate(p.a);ctx.lineJoin='round';ctx.lineWidth=1.25;
  const scaled=pts=>pts.map(v=>[v[0]*s,v[1]*s]);const outline=pts=>poly(ctx,scaled(pts),null,edge);const line=(pts,c=base,w=.7)=>path(ctx,scaled(pts),c,w);
  // Broad, uninterrupted armor planes with a sparse structural skeleton.
@@ -265,7 +320,7 @@ function drawShip(e,p,x,y){const s=e.spec.size*view.s,c=e.hit>0?'#fff':e.spec.co
  if(enemy&&e.hp<e.max){ctx.globalAlpha=.9;path(ctx,[[x-9,y-s*1.45-4],[x-9+18*clamp(e.hp/e.max,0,1),y-s*1.45-4]],c,1.4);ctx.globalAlpha=1;}}
 
 function draw(alpha){view.s=SCALE*cam.z;const shakeX=state==='pause'?0:rnd(-shake,shake)/view.s,shakeY=state==='pause'?0:rnd(-shake,shake)/view.s;view.x=cam.x+shakeX;view.y=cam.y+shakeY;drawBackdrop();
- const a=screen(0,0),b=screen(map.w,map.h);ctx.strokeStyle='#252b30';ctx.lineWidth=.6;ctx.setLineDash([2,12]);ctx.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1]);ctx.setLineDash([]);
+ // Physical sector boundaries remain, but only the radar displays their rectangle.
  for(const e of entities){if(e.type!=='rock')continue;const p=pose(e,alpha),[x,y]=screen(p.x,p.y);if(visible(x,y,e.r*view.s+5))drawRock(e,p,x,y)}
  for(const e of entities){if(e.type==='capital'){const p=pose(e,alpha),[x,y]=screen(p.x,p.y);if(visible(x,y,54*view.s))drawCapital(e,p,x,y);}}
  drawParticles(alpha);
