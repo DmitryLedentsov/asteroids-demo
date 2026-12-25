@@ -9,7 +9,7 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const source = html.match(/<script>\n([\s\S]*?)<\/script>/)[1];
 const exposed = source.replace(
   'start(0,false);menu();requestAnimationFrame(frame);',
-  'start(0,false);menu();window.test={start,simulate,draw,camera,keys,shoot,hurt,bodyEntity,rock,frame,menu,pause,resume,get:()=>({world,map,player,entities,shots,particles,score,state,cam,charge})};'
+  'start(0,false);menu();window.test={start,simulate,draw,camera,keys,shoot,hurt,hurtCapital,bodyEntity,rock,frame,menu,pause,resume,get:()=>({world,map,player,entities,shots,particles,score,state,cam,charge,capital})};'
 );
 assert.notEqual(source, exposed, 'Test hook must match startup code');
 const ctx = new Proxy({}, {
@@ -84,3 +84,34 @@ t.simulate();
 assert.equal(t.get().state,'dead');
 checkBodies();
 console.log('Projectile damage, boost, body cleanup, victory and defeat OK');
+
+t.start(3,true);
+assert.equal(t.get().entities.filter(e=>e.type==='ally').length,9);
+assert.equal(t.get().entities.filter(e=>e.type==='enemy').length,12);
+assert.equal(t.get().capital.modules.length,4);
+let alliedFire=false, capitalFire=false;
+for(let j=0;j<1800;j++){
+  t.simulate();t.camera(1/60,.5);
+  if(j%15===0){
+    t.draw(.5);checkBodies();
+    alliedFire=alliedFire||t.get().shots.some(s=>s.owner.type==='ally');
+    capitalFire=capitalFire||t.get().shots.some(s=>s.owner.type==='capital');
+  }
+  if(t.get().state==='dead'||t.get().state==='clear')break;
+}
+assert.ok(alliedFire,'Allied flight must engage independently');
+assert.ok(capitalFire,'Carrier turrets must fire independently');
+t.start(3,true);
+const c=t.get().capital, m=c.modules[0];
+const wp=c.body.getWorldPoint(planck.Vec2(m.x,m.y));
+const out=c.body.getWorldVector(planck.Vec2(0,Math.sign(m.y)));
+t.get().player.body.setTransform(planck.Vec2(wp.x+out.x*11,wp.y+out.y*11),Math.atan2(-out.y,-out.x));
+t.shoot(t.get().player);
+for(let j=0;j<20;j++)t.simulate();
+assert.ok(m.hp<m.max,'A real projectile must damage the turret fixture');
+for(const m of c.modules)t.hurtCapital(c,999,m);
+assert.ok(c.modules.every(m=>m.dead),'All turrets disabled');
+t.hurtCapital(c,1200);t.simulate();
+assert.equal(t.get().state,'clear');
+checkBodies();
+console.log('Fleet AI, carrier turrets, physical module hit and siege victory OK');
