@@ -1,6 +1,6 @@
 # VOID / SIGNAL
 
-Procedural pixel-art space combat demo, built with plain HTML, JavaScript and Canvas 2D. No framework, bundler, server-side game logic or image assets.
+Procedural wireframe space combat demo, built with plain HTML, JavaScript and Canvas 2D. No framework, bundler, server-side game logic or image assets.
 
 ## Play
 
@@ -29,8 +29,8 @@ Touch controls appear on coarse-pointer devices.
 ## Sectors
 
 - **Cinder Belt:** mineral debris and seven hostiles.
-- **Pelagic Reach:** blue gas giant, sparse icy debris and eleven faster hostiles.
-- **The Red Silence:** red star, wreckage and fourteen hostiles including heavy gunships.
+- **Pelagic Reach:** sparse icy debris and eleven faster hostiles.
+- **The Red Silence:** wreckage and fourteen hostiles including heavy gunships.
 
 Eliminate all hostiles to advance. The sector selector also lets you start any map directly.
 
@@ -38,7 +38,7 @@ Eliminate all hostiles to advance. The sector selector also lets you start any m
 
 - **Physics:** Planck.js (Box2D port), zero gravity, dynamic polygon fixtures, forces and impulses, projectile CCD, category/mask filtering, deferred body destruction and a fixed 60 Hz simulation. Rendering interpolates previous/current poses.
 - **Camera:** separately damped velocity look-ahead, small dead zone, frame-rate-independent exponential position smoothing, speed-dependent zoom, world bounds and restrained impact shake.
-- **Art:** reduced-resolution Canvas, nearest-neighbor CSS scaling, seeded nebulae and planetary shading, parallax star layers, polygon hulls and rocks, pixel exhaust, shockwaves and impact particles.
+- **Art:** black background, unfilled polygon hulls and rocks, sparse parallax star points, circular exhaust and projectile particles, geometric shockwaves and fading world-space motion trails. No raster scenery, texture maps, polygon fills or image drawing. Based on the supplied geometric Asteroids HTML reference.
 - **AI:** three ship classes with different speed, acceleration, health, weapons and turning response; target lead, obstacle avoidance and approach/orbit behavior.
 - **UI:** sector menu, hull and boost bars, radar, off-screen enemy markers, score, pause and retry.
 
